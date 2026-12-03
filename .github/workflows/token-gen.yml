@@ -6,6 +6,7 @@
 #   LUNA_MAIL_API_KEY     (optional; falls back to the shared key embedded in the app)
 #   LUNA_CYBERTEMP_API_KEY (only when email_provider is CyberTemp)
 #   LUNA_OWN_MAIL_BASE_URL / LUNA_OWN_MAIL_API_KEY / LUNA_OWN_MAIL_DOMAINS (Own Domain only)
+#   LUNA_GMAIL_ADDRESS / LUNA_GMAIL_APP_PASSWORD (Gmail Alias only)
 #   LUNA_HEROSMS_API_KEY / LUNA_5SIM_API_KEY / LUNA_SMSNITRO_API_KEY (only when phone is on)
 #   PROXY_LIST            (only when proxies_enabled is true)
 #
@@ -44,6 +45,7 @@ on:
           - "Use Built-In LUNA API"
           - CyberTemp
           - "Own Domain (Cloudflare)"
+          - "Gmail Alias"
       phone_enabled:
         description: "Enable phone verification"
         required: true
@@ -110,6 +112,8 @@ jobs:
       LUNA_OWN_MAIL_BASE_URL: ${{ secrets.LUNA_OWN_MAIL_BASE_URL }}
       LUNA_OWN_MAIL_API_KEY: ${{ secrets.LUNA_OWN_MAIL_API_KEY }}
       LUNA_OWN_MAIL_DOMAINS: ${{ secrets.LUNA_OWN_MAIL_DOMAINS }}
+      LUNA_GMAIL_ADDRESS: ${{ secrets.LUNA_GMAIL_ADDRESS }}
+      LUNA_GMAIL_APP_PASSWORD: ${{ secrets.LUNA_GMAIL_APP_PASSWORD }}
       LUNA_HEROSMS_API_KEY: ${{ secrets.LUNA_HEROSMS_API_KEY }}
       LUNA_5SIM_API_KEY: ${{ secrets.LUNA_5SIM_API_KEY }}
       LUNA_SMSNITRO_API_KEY: ${{ secrets.LUNA_SMSNITRO_API_KEY }}
@@ -161,6 +165,10 @@ jobs:
       - name: Check own-domain mail
         if: inputs.email_provider == 'Own Domain (Cloudflare)'
         run: python scripts/ci-own-mail-check.py
+
+      - name: Check Gmail alias
+        if: inputs.email_provider == 'Gmail Alias'
+        run: python scripts/ci-gmail-check.py
 
       - name: Build runner config
         env:

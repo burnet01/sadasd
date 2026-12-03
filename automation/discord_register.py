@@ -480,7 +480,7 @@ async def submit_form_with_username_retry(page, account, max_attempts=12, max_em
                 except RuntimeError as error:
                     raise RuntimeError(f'Could not create a new inbox after email was registered: {error}') from error
                 account['email'] = new_email
-                source_label = {'luna_mail': 'LUNA Mail', 'own_mail': 'own-domain mail'}.get(account.get('email_source'), 'CyberTemp')
+                source_label = {'luna_mail': 'LUNA Mail', 'own_mail': 'own-domain mail', 'gmail_alias': 'Gmail alias'}.get(account.get('email_source'), 'CyberTemp')
                 emit('warning', 'DISCORD', f'Email already registered — new {source_label} inbox: {new_email}')
                 await _fill_input(page, 'input[name="email"]', new_email, 'email')
                 await _nudge_email_field_validation(page)
@@ -762,6 +762,9 @@ async def verify_discord_email(page, email_address, email_source='luna_mail', ve
     elif email_source == 'own_mail':
         from own_domain_mail import get_latest_message
         log_source = 'OWNMAIL'
+    elif email_source == 'gmail_alias':
+        from gmail_alias_mail import get_latest_message
+        log_source = 'GMAIL'
     else:
         from luna_mail import get_latest_message
         log_source = 'LUNAMAIL'
@@ -845,6 +848,8 @@ async def run_registration_async(account, browser_name='Brave', headless=False, 
         emit('info', 'DISCORD', f'Using CyberTemp: {account['email']}')
     elif account.get('email_source') == 'own_mail':
         emit('info', 'DISCORD', f'Using own-domain mail: {account['email']}')
+    elif account.get('email_source') == 'gmail_alias':
+        emit('info', 'DISCORD', f'Using Gmail alias: {account['email']}')
     else:
         emit('info', 'DISCORD', f'Email: {account['email']}')
     browser_args, captcha_setup_url, captcha_setup_kind = _registration_extension_launch(captcha_solver_enabled=captcha_solver_enabled)
@@ -960,7 +965,7 @@ async def run_registration_async(account, browser_name='Brave', headless=False, 
         captured_fingerprint = await fingerprint_capture.wait_for_value(timeout=15) or ''
         await fingerprint_capture.stop()
         emit('info', 'DISCORD', 'Stopped fingerprint listener before Discord client load')
-    if verify_email and account.get('email_source') in ('luna_mail', 'cybertemp', 'own_mail'):
+    if verify_email and account.get('email_source') in ('luna_mail', 'cybertemp', 'own_mail', 'gmail_alias'):
         progress('Verifying email')
         await verify_discord_email(page, account['email'], email_source=account.get('email_source'), verify_method=email_verify_method)
     invite_link = str(server_invite_link or '').strip()

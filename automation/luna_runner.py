@@ -8,7 +8,7 @@ from ssl_bundle import install_urllib_ssl_bundle
 install_urllib_ssl_bundle()
 from runtime_gate import verify_runtime_gate
 from discord_register import (SessionStopped, emit, run_registration)
-from account_builder import (build_account, supports_auto_email_verify, uses_cybertemp, uses_luna_mail, uses_own_mail)
+from account_builder import (build_account, supports_auto_email_verify, uses_cybertemp, uses_gmail_alias, uses_luna_mail, uses_own_mail)
 from luna_runtime import (automation_ready, build_status, ensure_automation_packages, ensure_managed_python, ensure_runner_interpreter, find_browser_executable, package_ready, resolve_python_cmd)
 from token_output import (append_token_to_file, format_token_line, should_save_to_file)
 from session_control import (clear_stop, install_stop_handlers, request_viewer_stop, should_stop)
@@ -37,6 +37,9 @@ def _release_temp_inbox(account):
         from own_domain_mail import release_inbox
         if release_inbox(email):
             emit('info', 'OWNMAIL', f'Deleted inbox {email}')
+        return
+    if source == 'gmail_alias':
+        return
 
 def apply_config_secrets(config):
     '''Bridge UI config secrets into the env vars the automation modules read.'''
@@ -200,6 +203,8 @@ def cmd_register(config):
         emit('info', 'GENERATOR', 'Token Verify enabled — CyberTemp verification link will be opened')
     elif uses_own_mail(config.get('emailProvider')) and verify_email:
         emit('info', 'GENERATOR', 'Token Verify enabled — own-domain verification link will be opened')
+    elif uses_gmail_alias(config.get('emailProvider')) and verify_email:
+        emit('info', 'GENERATOR', 'Token Verify enabled — Gmail alias verification link will be opened')
     elif supports_auto_email_verify(config.get('emailProvider')):
         emit('info', 'GENERATOR', 'Token Verify disabled — skipping email verification link')
     if uses_cybertemp(config.get('emailProvider')):
@@ -213,6 +218,13 @@ def cmd_register(config):
         missing = [name for name in ('LUNA_OWN_MAIL_BASE_URL', 'LUNA_OWN_MAIL_API_KEY', 'LUNA_OWN_MAIL_DOMAINS') if not os.environ.get(name, '').strip()]
         if missing:
             message = f'Own-domain mail is selected but {", ".join(missing)} is missing.'
+            emit('error', 'GENERATOR', message)
+            print(json.dumps({'type': 'done', 'success': False, 'message': message}), flush=True)
+            return 1
+    if uses_gmail_alias(config.get('emailProvider')):
+        missing = [name for name in ('LUNA_GMAIL_ADDRESS', 'LUNA_GMAIL_APP_PASSWORD') if not os.environ.get(name, '').strip()]
+        if missing:
+            message = f'Gmail alias is selected but {", ".join(missing)} is missing.'
             emit('error', 'GENERATOR', message)
             print(json.dumps({'type': 'done', 'success': False, 'message': message}), flush=True)
             return 1
@@ -405,6 +417,8 @@ def cmd_register(config):
             emit('info', 'CYBERTEMP', f'Created Discord inbox {account['email']}')
         elif account.get('email_source') == 'own_mail':
             emit('info', 'OWNMAIL', f'Created inbox {account['email']}')
+        elif account.get('email_source') == 'gmail_alias':
+            emit('info', 'GMAIL', f'Using alias {account['email']}')
         emit('info', 'GENERATOR', f'Registering username {account.get('username', '')}')
         task_invite_link = ''
         if join_servers and server_invites:
