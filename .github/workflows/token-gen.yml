@@ -67,7 +67,6 @@ jobs:
       LUNA_NOPECHA_API_KEY: ${{ secrets.LUNA_NOPECHA_API_KEY }}
       # Runner has no GPU; keep WebGL consistent with the spoofed renderer.
       LUNA_CHROME_SOFTWARE_GL: "1"
-      LUNA_CONFIG_FILE: ${{ runner.temp }}\luna-config.json
       TOKEN_OUTPUT: ${{ github.workspace }}\tokens.txt
       PROXY_LIST: ${{ secrets.PROXY_LIST }}
       INPUT_TOKEN_COUNT: ${{ inputs.token_count }}
@@ -96,9 +95,13 @@ jobs:
         run: python -m pip install --disable-pip-version-check -r automation/requirements.txt
 
       - name: Build runner config
+        env:
+          LUNA_CONFIG_FILE: ${{ runner.temp }}\luna-config.json
         run: python scripts/ci-config.py
 
       - name: Run generator
+        env:
+          LUNA_CONFIG_FILE: ${{ runner.temp }}\luna-config.json
         run: python automation/luna_runner.py register
 
       - name: Show tokens
