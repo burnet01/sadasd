@@ -78,6 +78,11 @@ on:
         required: true
         default: false
         type: boolean
+      software_gl:
+        description: "Force SwiftShader software GL (turn off if captcha loops)"
+        required: true
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -125,7 +130,7 @@ jobs:
       LUNA_HEROSMS_API_KEY: ${{ secrets.LUNA_HEROSMS_API_KEY }}
       LUNA_5SIM_API_KEY: ${{ secrets.LUNA_5SIM_API_KEY }}
       LUNA_SMSNITRO_API_KEY: ${{ secrets.LUNA_SMSNITRO_API_KEY }}
-      LUNA_CHROME_SOFTWARE_GL: "1"
+      LUNA_CHROME_SOFTWARE_GL: ${{ inputs.software_gl }}
       LUNA_API_PHONE_MODE: browser
       LUNA_PHONE_PROVIDER: ${{ inputs.phone_provider }}
       TOKEN_OUTPUT: ${{ github.workspace }}\tokens.txt
