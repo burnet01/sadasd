@@ -22,7 +22,7 @@ def _api_key(explicit_key=None):
         raise CyberTempError('CyberTemp API key is missing. Add it in Token Gen settings.')
     return key
 
-def _http_error_message(status_code, detail, *, path=''):
+def _http_error_message(status_code, detail, *, path='', headers=None):
     text = (detail or '').strip()
     try:
         payload = json.loads(text)
@@ -31,43 +31,88 @@ def _http_error_message(status_code, detail, *, path=''):
     if isinstance(payload, dict):
         message = str(payload.get('message') or payload.get('error') or payload.get('detail') or payload.get('title') or '').strip()
         if message:
-            if status_code in (401, 403) or 'invalid api key' in message.lower():
+            if status_code == 401 or 'invalid api key' in message.lower():
                 return 'CyberTemp API key is invalid or expired.'
+            if status_code == 403:
+                tier = str(payload.get('required_tier') or '').strip()
+                if tier:
+                    return f'CyberTemp requires the {tier} plan for this endpoint (HTTP 403).'
             if path:
                 return f'CyberTemp error ({path}): {message}'
             return message
+    lowered = text.lower()
+    if status_code == 403 and ('cloudflare' in lowered or not text or text.lstrip().startswith('<')):
+        ray = str((headers or {}).get('cf-ray') or (headers or {}).get('CF-Ray') or '').strip()
+        suffix = f' (cf-ray {ray})' if ray else ''
+        return f'CyberTemp blocked the request with HTTP 403 — likely Cloudflare on this IP{suffix}. Retry, or route through a proxy.'
     if text and len(text) < 240 and not text.lstrip().startswith('<'):
         return text
     return f'CyberTemp HTTP {status_code}'
+
+def _browser_headers():
+    '''Chrome-like headers; the TLS fingerprint is supplied by curl_cffi below.'''
+
+    from browser_stealth import build_stealth_profile
+    major = build_stealth_profile().chrome_major
+    return {
+        **external_api_headers(),
+        'Accept': 'application/json',
+        'Referer': 'https://www.cybertemp.xyz/',
+        'Origin': 'https://www.cybertemp.xyz',
+        'Sec-CH-UA': f'"Google Chrome";v="{major}", "Chromium";v="{major}", "Not_A Brand";v="24"',
+        'Sec-CH-UA-Mobile': '?0',
+        'Sec-CH-UA-Platform': '"Windows"',
+    }
+
+def _http_request(method, url, headers, data, timeout):
+    '''Return (status, body, headers). Prefer curl_cffi Chrome TLS, fall back to urllib.'''
+
+    try:
+        from curl_cffi import requests as curl_requests
+        from browser_stealth import _curl_impersonate_target, build_stealth_profile
+        impersonate = _curl_impersonate_target(build_stealth_profile().chrome_major)
+        response = curl_requests.request(method.upper(), url, headers=headers, data=data, timeout=timeout, impersonate=impersonate)
+        return response.status_code, (response.text or '').strip(), dict(response.headers or {})
+    except ImportError:
+        pass
+    request = urllib.request.Request(url, data=data, headers=headers, method=method.upper())
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            return int(getattr(response, 'status', 200) or 200), response.read().decode('utf-8', errors='replace').strip(), dict(response.headers or {})
+    except urllib.error.HTTPError as error:
+        return error.code, error.read().decode('utf-8', errors='replace').strip(), dict(error.headers or {})
+    except urllib.error.URLError as error:
+        reason = str(error.reason or error)
+        if 'CERTIFICATE_VERIFY_FAILED' in reason or 'certificate verify failed' in reason.lower():
+            raise CyberTempError(ssl_verify_failed_message('CyberTemp')) from error
+        raise CyberTempError(f'Could not reach CyberTemp: {error.reason}') from error
 
 def _request(method, path, *, params=None, body=None, api_key=None, timeout=45):
     key = _api_key(api_key)
     url = f'{API_ROOT}{path}'
     if params:
         url = f'{url}?{urllib.parse.urlencode(params)}'
-    headers = {**external_api_headers(), 'X-API-KEY': key, 'Authorization': f'Bearer {key}'}
+    headers = {**_browser_headers(), 'X-API-KEY': key, 'Authorization': f'Bearer {key}'}
     data = None
     if body is not None:
         headers['Content-Type'] = 'application/json'
         data = json.dumps(body).encode('utf-8')
-    request = urllib.request.Request(url, data=data, headers=headers, method=method.upper())
-    try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:
-            raw = response.read().decode('utf-8', errors='replace').strip()
-    except urllib.error.HTTPError as error:
-        detail = error.read().decode('utf-8', errors='replace')
-        raise CyberTempError(_http_error_message(error.code, detail, path=path)) from error
-    except urllib.error.URLError as error:
-        reason = str(error.reason or error)
-        if 'CERTIFICATE_VERIFY_FAILED' in reason or 'certificate verify failed' in reason.lower():
-            raise CyberTempError(ssl_verify_failed_message('CyberTemp')) from error
-        raise CyberTempError(f'Could not reach CyberTemp: {error.reason}') from error
-    if not raw:
-        return {}
-    try:
-        return json.loads(raw)
-    except json.JSONDecodeError as error:
-        raise CyberTempError(f'CyberTemp returned invalid JSON: {raw[:200]}') from error
+    last_error = ''
+    for attempt in range(1, 4):
+        status, raw, response_headers = _http_request(method, url, headers, data, timeout)
+        if status < 400:
+            if not raw:
+                return {}
+            try:
+                return json.loads(raw)
+            except json.JSONDecodeError as error:
+                raise CyberTempError(f'CyberTemp returned invalid JSON: {raw[:200]}') from error
+        last_error = _http_error_message(status, raw, path=path, headers=response_headers)
+        if status in (403, 429, 500, 502, 503, 504) and attempt < 3:
+            time.sleep(1.5 * attempt)
+            continue
+        break
+    raise CyberTempError(last_error or 'CyberTemp request failed')
 
 def _parse_domain_names(payload):
     if not payload:

@@ -141,6 +141,10 @@ jobs:
       - name: Install automation dependencies
         run: python -m pip install --disable-pip-version-check -r automation/requirements.txt
 
+      - name: Check CyberTemp
+        if: inputs.email_provider == 'CyberTemp'
+        run: python scripts/ci-cybertemp-check.py
+
       - name: Build runner config
         env:
           LUNA_CONFIG_FILE: ${{ runner.temp }}\luna-config.json
