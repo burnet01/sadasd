@@ -118,6 +118,13 @@ def _body_parts(message):
     return parts
 
 
+def _recipients(message):
+    values = []
+    for header in ('To', 'Delivered-To', 'X-Original-To', 'X-Forwarded-To'):
+        values.extend(str(item) for item in (message.get_all(header) or []))
+    return ' '.join(values).lower()
+
+
 def _extract_link(*blobs):
     for blob in blobs:
         match = _DISCORD_LINK_PATTERN.search(str(blob or ''))
@@ -137,17 +144,22 @@ def get_latest_message(address):
                 ids = _search(imap, folder, address)
                 if not ids:
                     continue
-                raw = _fetch(imap, ids[-1])
-                if not raw:
-                    continue
-                message = email.message_from_bytes(raw)
-                parts = _body_parts(message)
-                return {
-                    'subject': str(message.get('Subject') or ''),
-                    'text': parts[0] if parts else '',
-                    'html': '',
-                    'verificationLink': _extract_link(*parts, message.get('Subject', '')),
-                }
+                # Gmail threads messages; walk newest-first and require the
+                # exact alias in the recipient headers.
+                for message_id in reversed(ids[-10:]):
+                    raw = _fetch(imap, message_id)
+                    if not raw:
+                        continue
+                    message = email.message_from_bytes(raw)
+                    if address not in _recipients(message):
+                        continue
+                    parts = _body_parts(message)
+                    return {
+                        'subject': str(message.get('Subject') or ''),
+                        'text': parts[0] if parts else '',
+                        'html': '',
+                        'verificationLink': _extract_link(*parts, message.get('Subject', '')),
+                    }
     finally:
         try:
             imap.logout()
