@@ -153,8 +153,8 @@ async def _verify_discord_email_in_browser(page, browser, link, log_source):
             emit('info', log_source, 'Opening verification link in the same tab (no extra tab)')
             await _safe_page_get(page, link, timeout=90)
             verify_page = page
-    await _wait_verify_tab_initial_load(verify_page)
-    await wait_for_email_verification_page(verify_page, timeout=180)
+    await _wait_verify_tab_initial_load(verify_page, log_source=log_source)
+    await wait_for_email_verification_page(verify_page, timeout=180, log_source=log_source)
     token = await read_discord_token_from_page(verify_page)
     if token:
         try:
@@ -528,10 +528,10 @@ def _email_verify_uses_new_tab():
 
     return os.environ.get('LUNA_EMAIL_VERIFY_NEW_TAB', '').strip().lower() in ('1', 'true', 'yes', 'on')
 
-async def _wait_verify_tab_initial_load(page, timeout=45):
+async def _wait_verify_tab_initial_load(page, timeout=45, log_source='LUNAMAIL'):
     '''Give the verification tab time to load before we decide success/failure.'''
 
-    emit('info', 'LUNAMAIL', 'Waiting for verification page to load')
+    emit('info', log_source, 'Waiting for verification page to load')
     await _sleep(2.5)
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
@@ -541,7 +541,7 @@ async def _wait_verify_tab_initial_load(page, timeout=45):
             await _sleep(1.5)
             return
         await _sleep(0.75)
-    emit('warning', 'LUNAMAIL', 'Verification page still loading slowly — continuing anyway')
+    emit('warning', log_source, 'Verification page still loading slowly — continuing anyway')
 
 def _is_verification_landing_url(url):
     value = str(url or '').lower()
@@ -682,9 +682,9 @@ async def stabilize_discord_after_verify(page, browser=None):
             await _sleep(1.5)
         await _sleep(1.2)
 
-async def wait_for_email_verification_page(page, timeout=180):
+async def wait_for_email_verification_page(page, timeout=180, log_source='LUNAMAIL'):
     min_dwell = _email_verify_tab_min_seconds()
-    emit('info', 'LUNAMAIL', f'Waiting for email verification (min {int(min_dwell)}s on tab, including captcha if shown)')
+    emit('info', log_source, f'Waiting for email verification (min {int(min_dwell)}s on tab, including captcha if shown)')
     deadline = time.monotonic() + timeout
     started = time.monotonic()
     captcha_logged = False
@@ -695,16 +695,16 @@ async def wait_for_email_verification_page(page, timeout=180):
         if await email_verified_ui_visible(page):
             if not ui_seen_at:
                 ui_seen_at = time.monotonic()
-                emit('info', 'LUNAMAIL', 'Email verified message visible on verification tab')
+                emit('info', log_source, 'Email verified message visible on verification tab')
             if elapsed >= min_dwell:
-                emit('success', 'LUNAMAIL', 'Email verification completed')
+                emit('success', log_source, 'Email verification completed')
                 await _sleep(2)
                 return True
                 if ui_seen_at:
                     ui_seen_at = 0.0
         if elapsed >= min_dwell:
             if await email_verification_complete(page):
-                emit('success', 'LUNAMAIL', 'Email verification completed (session ready)')
+                emit('success', log_source, 'Email verification completed (session ready)')
                 await _sleep(2)
                 return True
         if await captcha_challenge_visible(page):
@@ -717,7 +717,7 @@ async def wait_for_email_verification_page(page, timeout=180):
             emit('info', 'CAPTCHA', 'Captcha cleared — finishing verification')
             captcha_logged = False
         await _sleep(1.5)
-    emit('warning', 'LUNAMAIL', 'Timed out waiting for email verification to finish')
+    emit('warning', log_source, 'Timed out waiting for email verification to finish')
     return False
 
 async def extract_discord_token(page):
