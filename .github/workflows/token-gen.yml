@@ -186,6 +186,10 @@ jobs:
         run: |
           if (Test-Path tokens.txt) { Get-Content tokens.txt } else { Write-Host "No tokens.txt produced." }
 
+      - name: Check tokens
+        if: always()
+        run: python scripts/ci-token-check.py
+
       - name: Upload tokens
         if: always()
         uses: actions/upload-artifact@v4
