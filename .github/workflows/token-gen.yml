@@ -1,0 +1,117 @@
+# Manual-only test harness for running the generator on a GitHub-hosted runner.
+# Start with one token, no proxies, and compare the success rate against local runs.
+#
+# Required repository secrets:
+#   LUNA_NONECAP_API_KEY  (or LUNA_NOPECHA_API_KEY)
+#   LUNA_MAIL_API_KEY     (optional; falls back to the shared key embedded in the app)
+#   PROXY_LIST            (only when proxies_enabled is true)
+#
+# Tokens are uploaded as an artifact and also printed to the job log.
+# On a public repo the log exposes the tokens; the artifact is the safer copy.
+
+name: Token Gen (manual)
+
+on:
+  workflow_dispatch:
+    inputs:
+      token_count:
+        description: "How many tokens (1-20)"
+        required: true
+        default: "1"
+        type: string
+      registration_method:
+        description: "browser = real Chrome; api = HTTP signup (NoneCap + proxy)"
+        required: true
+        default: browser
+        type: choice
+        options:
+          - browser
+          - api
+      thread_count:
+        description: "Parallel browsers (needs proxies above 1)"
+        required: true
+        default: "1"
+        type: string
+      captcha_provider:
+        description: "Captcha solver"
+        required: true
+        default: NoneCap
+        type: choice
+        options:
+          - NoneCap
+          - NopeCHA
+      proxies_enabled:
+        description: "Use residential proxies from the PROXY_LIST secret"
+        required: true
+        default: false
+        type: boolean
+      verify_email:
+        description: "Verify the email via LUNA Mail"
+        required: true
+        default: true
+        type: boolean
+
+permissions:
+  contents: read
+
+jobs:
+  generate:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    env:
+      PYTHONUNBUFFERED: "1"
+      PYTHONIOENCODING: "utf-8"
+      PYTHONUTF8: "1"
+      LUNA_MAIL_API_KEY: ${{ secrets.LUNA_MAIL_API_KEY || '3WBX6ydajk' }}
+      LUNA_NONECAP_API_KEY: ${{ secrets.LUNA_NONECAP_API_KEY }}
+      LUNA_NOPECHA_API_KEY: ${{ secrets.LUNA_NOPECHA_API_KEY }}
+      # Runner has no GPU; keep WebGL consistent with the spoofed renderer.
+      LUNA_CHROME_SOFTWARE_GL: "1"
+      LUNA_CONFIG_FILE: ${{ runner.temp }}\luna-config.json
+      TOKEN_OUTPUT: ${{ github.workspace }}\tokens.txt
+      PROXY_LIST: ${{ secrets.PROXY_LIST }}
+      INPUT_TOKEN_COUNT: ${{ inputs.token_count }}
+      INPUT_THREAD_COUNT: ${{ inputs.thread_count }}
+      INPUT_REGISTRATION_METHOD: ${{ inputs.registration_method }}
+      INPUT_CAPTCHA_PROVIDER: ${{ inputs.captcha_provider }}
+      INPUT_PROXIES_ENABLED: ${{ inputs.proxies_enabled }}
+      INPUT_VERIFY_EMAIL: ${{ inputs.verify_email }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Verify environment
+        shell: pwsh
+        run: |
+          python --version
+          $chrome = Join-Path $env:ProgramFiles "Google\Chrome\Application\chrome.exe"
+          if (-not (Test-Path $chrome)) { throw "Chrome not found at $chrome" }
+          (Get-Item $chrome).VersionInfo.ProductVersion
+
+      - name: Install automation dependencies
+        run: python -m pip install --disable-pip-version-check -r automation/requirements.txt
+
+      - name: Build runner config
+        run: python scripts/ci-config.py
+
+      - name: Run generator
+        run: python automation/luna_runner.py register
+
+      - name: Show tokens
+        if: always()
+        shell: pwsh
+        run: |
+          if (Test-Path tokens.txt) { Get-Content tokens.txt } else { Write-Host "No tokens.txt produced." }
+
+      - name: Upload tokens
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tokens-${{ github.run_id }}
+          path: tokens.txt
+          if-no-files-found: warn
+          retention-days: 14

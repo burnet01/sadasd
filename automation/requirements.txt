@@ -1,0 +1,5 @@
+﻿truedriver==0.1.5
+curl_cffi==0.17.0
+websocket-client==1.9.2
+PySocks>=1.7.1
+certifi

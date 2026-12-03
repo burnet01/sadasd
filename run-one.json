@@ -1,0 +1,19 @@
+﻿{
+  "browser": "Brave",
+  "registrationMethod": "browser",
+  "tokenCount": 1,
+  "generateInfinite": false,
+  "threadCount": 1,
+  "waitEnabled": false,
+  "emailProvider": "Use Built-In LUNA API",
+  "verifyToken": false,
+  "phoneVerificationEnabled": false,
+  "captchaEnabled": false,
+  "usernameMethod": "Generate Random String",
+  "saveEmail": true,
+  "savePassword": true,
+  "saveToken": true,
+  "saveFingerprint": false,
+  "proxiesEnabled": false,
+  "tokenOutputPath": "C:\\Users\\dalin\\Documents\\REA\\luna-token-gen\\tokens.txt"
+}
