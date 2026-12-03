@@ -112,8 +112,12 @@ def uses_cybertemp(email_provider):
     value = str(email_provider or '').strip().lower().replace(' ', '').replace('-', '')
     return 'cybertemp' in value
 
+def uses_own_mail(email_provider):
+    value = str(email_provider or '').strip().lower()
+    return 'own domain' in value or 'cloudflare' in value
+
 def supports_auto_email_verify(email_provider):
-    return uses_luna_mail(email_provider) or uses_cybertemp(email_provider)
+    return uses_luna_mail(email_provider) or uses_cybertemp(email_provider) or uses_own_mail(email_provider)
 
 def load_email_from_file(path):
     file_path = pathlib.Path(path).expanduser()
@@ -131,7 +135,7 @@ def load_email_from_file(path):
     raise RuntimeError(f'No valid email addresses found in {file_path.name}')
 
 def can_swap_temp_email(account):
-    return account.get('email_source') in ('luna_mail', 'cybertemp')
+    return account.get('email_source') in ('luna_mail', 'cybertemp', 'own_mail')
 
 def provision_swap_email(account, swap_index=1):
     '''New disposable inbox when Discord says the current email is already registered.'''
@@ -161,6 +165,15 @@ def provision_swap_email(account, swap_index=1):
                 pass
             return new_email
         return new_email
+    if source == 'own_mail':
+        from own_domain_mail import OwnMailError, create_temp_email as create_own_email, release_inbox
+        try:
+            new_email = create_own_email(local=local)
+        except OwnMailError as error:
+            raise RuntimeError(str(error)) from error
+        if previous_email and previous_email != new_email:
+            release_inbox(previous_email)
+        return new_email
     raise RuntimeError('This email source cannot be swapped automatically.')
 
 def build_account(config, task_index=0):
@@ -183,6 +196,15 @@ def build_account(config, task_index=0):
             raise RuntimeError(str(error)) from error
         creds['email'] = email
         creds['email_source'] = 'cybertemp'
+        return creds
+    if uses_own_mail(email_provider):
+        from own_domain_mail import OwnMailError, create_temp_email as create_own_email
+        try:
+            email = create_own_email(local=username)
+        except OwnMailError as error:
+            raise RuntimeError(str(error)) from error
+        creds['email'] = email
+        creds['email_source'] = 'own_mail'
         return creds
     if email_provider == 'Use email from emails.txt':
         emails_path = (config.get('emailsPath') or '').strip()

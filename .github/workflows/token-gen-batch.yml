@@ -6,6 +6,7 @@
 #
 # Secrets: LUNA_NONECAP_API_KEY (or LUNA_NOPECHA_API_KEY),
 # LUNA_MAIL_API_KEY (optional), LUNA_CYBERTEMP_API_KEY (CyberTemp only),
+# LUNA_OWN_MAIL_BASE_URL / LUNA_OWN_MAIL_API_KEY / LUNA_OWN_MAIL_DOMAINS (Own Domain only),
 # LUNA_HEROSMS_API_KEY / LUNA_5SIM_API_KEY / LUNA_SMSNITRO_API_KEY (phone only).
 
 name: Token Gen (batch)
@@ -47,6 +48,7 @@ on:
         options:
           - "Use Built-In LUNA API"
           - CyberTemp
+          - "Own Domain (Cloudflare)"
       phone_enabled:
         description: "Enable phone verification"
         required: true
@@ -117,6 +119,9 @@ jobs:
       LUNA_NONECAP_API_KEY: ${{ secrets.LUNA_NONECAP_API_KEY }}
       LUNA_NOPECHA_API_KEY: ${{ secrets.LUNA_NOPECHA_API_KEY }}
       LUNA_CYBERTEMP_API_KEY: ${{ secrets.LUNA_CYBERTEMP_API_KEY }}
+      LUNA_OWN_MAIL_BASE_URL: ${{ secrets.LUNA_OWN_MAIL_BASE_URL }}
+      LUNA_OWN_MAIL_API_KEY: ${{ secrets.LUNA_OWN_MAIL_API_KEY }}
+      LUNA_OWN_MAIL_DOMAINS: ${{ secrets.LUNA_OWN_MAIL_DOMAINS }}
       LUNA_HEROSMS_API_KEY: ${{ secrets.LUNA_HEROSMS_API_KEY }}
       LUNA_5SIM_API_KEY: ${{ secrets.LUNA_5SIM_API_KEY }}
       LUNA_SMSNITRO_API_KEY: ${{ secrets.LUNA_SMSNITRO_API_KEY }}
@@ -150,6 +155,10 @@ jobs:
       - name: Check CyberTemp
         if: inputs.email_provider == 'CyberTemp'
         run: python scripts/ci-cybertemp-check.py
+
+      - name: Check own-domain mail
+        if: inputs.email_provider == 'Own Domain (Cloudflare)'
+        run: python scripts/ci-own-mail-check.py
 
       - name: Build runner config
         env:

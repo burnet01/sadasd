@@ -2,6 +2,9 @@
 node_modules/
 automation/__pycache__/
 automation/.cache/
+cloudflare-mail-worker/.wrangler/
+cloudflare-mail-worker/.dev.vars
+cloudflare-mail-worker/dist/
 tokens.txt
 *.log
 *.png

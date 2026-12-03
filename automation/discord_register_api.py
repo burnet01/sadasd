@@ -481,7 +481,7 @@ def run_api_registration(account=None, *, proxy=None, captcha_solver_enabled=Tru
     client.use_account_token(str(account.get('token') or ''))
     from discord_client_bootstrap import bootstrap_authenticated_session
     bootstrap_authenticated_session(client, proxy=proxy, phase='post-register')
-    if verify_email and account.get('email_source') in ('luna_mail', 'cybertemp'):
+    if verify_email and account.get('email_source') in ('luna_mail', 'cybertemp', 'own_mail'):
         _verify_email_http(account, client)
         bootstrap_authenticated_session(client, proxy=proxy, phase='post-email')
     if phone_verification:
@@ -507,6 +507,9 @@ def _verify_email_http(account, client: 'DiscordApiSession') -> 'None':
     if source == 'cybertemp':
         from cybertemp_client import get_latest_message
         log_source = 'CYBERTEMP'
+    elif source == 'own_mail':
+        from own_domain_mail import get_latest_message
+        log_source = 'OWNMAIL'
     else:
         from luna_mail import get_latest_message
         log_source = 'LUNAMAIL'

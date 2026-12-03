@@ -1,0 +1,13 @@
+name = "luna-own-mail"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+
+# Create with: npx wrangler kv namespace create MAIL_KV
+# Paste the returned id here.
+[[kv_namespaces]]
+binding = "MAIL_KV"
+id = "d0f0937487274b7ea275b80937820dd5"
+
+[vars]
+# Comma-separated allowlist. Must match LUNA_OWN_MAIL_DOMAINS.
+MAIL_DOMAINS = "the-tennants.com"

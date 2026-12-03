@@ -8,28 +8,35 @@ from ssl_bundle import install_urllib_ssl_bundle
 install_urllib_ssl_bundle()
 from runtime_gate import verify_runtime_gate
 from discord_register import (SessionStopped, emit, run_registration)
-from account_builder import (build_account, supports_auto_email_verify, uses_cybertemp, uses_luna_mail)
+from account_builder import (build_account, supports_auto_email_verify, uses_cybertemp, uses_luna_mail, uses_own_mail)
 from luna_runtime import (automation_ready, build_status, ensure_automation_packages, ensure_managed_python, ensure_runner_interpreter, find_browser_executable, package_ready, resolve_python_cmd)
 from token_output import (append_token_to_file, format_token_line, should_save_to_file)
 from session_control import (clear_stop, install_stop_handlers, request_viewer_stop, should_stop)
 from token_login import run_token_login
 from proxy_config import (parse_proxy_lines, proxy_for_task_index, proxy_log_label, describe_proxy_parse)
 
-def _release_cybertemp_inbox(account):
-    if not account or account.get('email_source') != 'cybertemp':
+def _release_temp_inbox(account):
+    if not account:
         return
+    source = account.get('email_source')
     email = str(account.get('email') or '').strip()
     if not email:
         return
-    from cybertemp_client import CyberTempError, release_inbox
-    try:
-        if release_inbox(email):
-            emit('info', 'CYBERTEMP', f'Released inbox {email} (freed active slot)')
+    if source == 'cybertemp':
+        from cybertemp_client import CyberTempError, release_inbox
+        try:
+            if release_inbox(email):
+                emit('info', 'CYBERTEMP', f'Released inbox {email} (freed active slot)')
+                return
+            emit('warning', 'CYBERTEMP', f'Could not release inbox {email}')
             return
-        emit('warning', 'CYBERTEMP', f'Could not release inbox {email}')
+        except CyberTempError as error:
+            emit('warning', 'CYBERTEMP', f'Inbox cleanup failed: {error}')
         return
-    except CyberTempError as error:
-        emit('warning', 'CYBERTEMP', f'Inbox cleanup failed: {error}')
+    if source == 'own_mail':
+        from own_domain_mail import release_inbox
+        if release_inbox(email):
+            emit('info', 'OWNMAIL', f'Deleted inbox {email}')
 
 def apply_config_secrets(config):
     '''Bridge UI config secrets into the env vars the automation modules read.'''
@@ -191,12 +198,21 @@ def cmd_register(config):
         emit('info', 'GENERATOR', 'Token Verify enabled — LUNA Mail link will be opened')
     elif uses_cybertemp(config.get('emailProvider')) and verify_email:
         emit('info', 'GENERATOR', 'Token Verify enabled — CyberTemp verification link will be opened')
+    elif uses_own_mail(config.get('emailProvider')) and verify_email:
+        emit('info', 'GENERATOR', 'Token Verify enabled — own-domain verification link will be opened')
     elif supports_auto_email_verify(config.get('emailProvider')):
         emit('info', 'GENERATOR', 'Token Verify disabled — skipping email verification link')
     if uses_cybertemp(config.get('emailProvider')):
         cybertemp_key = os.environ.get('LUNA_CYBERTEMP_API_KEY', '').strip()
         if not cybertemp_key:
             message = 'CyberTemp is selected but the API key is missing.'
+            emit('error', 'GENERATOR', message)
+            print(json.dumps({'type': 'done', 'success': False, 'message': message}), flush=True)
+            return 1
+    if uses_own_mail(config.get('emailProvider')):
+        missing = [name for name in ('LUNA_OWN_MAIL_BASE_URL', 'LUNA_OWN_MAIL_API_KEY', 'LUNA_OWN_MAIL_DOMAINS') if not os.environ.get(name, '').strip()]
+        if missing:
+            message = f'Own-domain mail is selected but {", ".join(missing)} is missing.'
             emit('error', 'GENERATOR', message)
             print(json.dumps({'type': 'done', 'success': False, 'message': message}), flush=True)
             return 1
@@ -387,6 +403,8 @@ def cmd_register(config):
             emit('info', 'LUNAMAIL', f'Created inbox {account['email']}')
         elif account.get('email_source') == 'cybertemp':
             emit('info', 'CYBERTEMP', f'Created Discord inbox {account['email']}')
+        elif account.get('email_source') == 'own_mail':
+            emit('info', 'OWNMAIL', f'Created inbox {account['email']}')
         emit('info', 'GENERATOR', f'Registering username {account.get('username', '')}')
         task_invite_link = ''
         if join_servers and server_invites:
@@ -424,12 +442,12 @@ def cmd_register(config):
                 },
             )
         except SessionStopped:
-            _release_cybertemp_inbox(account)
+            _release_temp_inbox(account)
             return {'state': 'stopped', 'index': index}
         except Exception as error:
             emit('error', 'DISCORD', f'Registration failed: {error}')
             print(json.dumps({'type': 'task_failed', 'index': task_number, 'total': event_total, 'account': public_account_payload(account, status='invalid'), 'message': str(error)}), flush=True)
-            _release_cybertemp_inbox(account)
+            _release_temp_inbox(account)
             return {'state': 'failed', 'index': index, 'message': str(error)}
         saved_to_file = False
         output_line = ''
@@ -438,14 +456,14 @@ def cmd_register(config):
                 saved_to_file = append_token_to_file(config, account)
                 output_line = format_token_line(account, save_email=bool(config.get('saveEmail', True)), save_password=bool(config.get('savePassword', True)), save_token=bool(config.get('saveToken', True)), save_fingerprint=bool(config.get('saveFingerprint')))
         except SessionStopped:
-            _release_cybertemp_inbox(account)
+            _release_temp_inbox(account)
             return {'state': 'stopped', 'index': index}
         except Exception as error:
             emit('error', 'GENERATOR', f'Could not save token file: {error}')
         if saved_to_file:
             emit('success', 'GENERATOR', 'Token line appended to output file')
         print(json.dumps({'type': 'task_complete', 'index': task_number, 'total': event_total, 'account': public_account_payload(account), 'savedToFile': saved_to_file, 'outputLine': output_line}), flush=True)
-        _release_cybertemp_inbox(account)
+        _release_temp_inbox(account)
         return {'state': 'complete', 'index': index}
 
     def _finish_stopped():

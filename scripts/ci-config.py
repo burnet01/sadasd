@@ -37,10 +37,18 @@ def main():
         fail(f"{provider} is selected but the {key_name} secret is empty.")
 
     email_provider = (os.environ.get("INPUT_EMAIL_PROVIDER") or "Use Built-In LUNA API").strip()
-    if email_provider not in ("Use Built-In LUNA API", "CyberTemp"):
+    if email_provider not in ("Use Built-In LUNA API", "CyberTemp", "Own Domain (Cloudflare)"):
         fail(f"Unknown email provider: {email_provider}")
     if email_provider == "CyberTemp" and not (os.environ.get("LUNA_CYBERTEMP_API_KEY") or "").strip():
         fail("CyberTemp is selected but the LUNA_CYBERTEMP_API_KEY secret is empty.")
+    if email_provider == "Own Domain (Cloudflare)":
+        missing = [
+            name
+            for name in ("LUNA_OWN_MAIL_BASE_URL", "LUNA_OWN_MAIL_API_KEY", "LUNA_OWN_MAIL_DOMAINS")
+            if not (os.environ.get(name) or "").strip()
+        ]
+        if missing:
+            fail(f"Own-domain mail is selected but {', '.join(missing)} is empty.")
 
     phone_enabled = env_bool("INPUT_PHONE_ENABLED")
     phone_provider = (os.environ.get("INPUT_PHONE_PROVIDER") or "HeroSMS").strip()
@@ -87,6 +95,9 @@ def main():
         "waitTime": 5,
         "emailProvider": email_provider,
         "cybertempApiKey": "",
+        "ownMailBaseUrl": "",
+        "ownMailApiKey": "",
+        "ownMailDomains": "",
         "verifyToken": env_bool("INPUT_VERIFY_EMAIL", True),
         "emailVerifyMethod": "browser",
         "phoneVerificationEnabled": phone_enabled,
