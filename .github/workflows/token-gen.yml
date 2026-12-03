@@ -4,6 +4,8 @@
 # Required repository secrets:
 #   LUNA_NONECAP_API_KEY  (or LUNA_NOPECHA_API_KEY)
 #   LUNA_MAIL_API_KEY     (optional; falls back to the shared key embedded in the app)
+#   LUNA_CYBERTEMP_API_KEY (only when email_provider is CyberTemp)
+#   LUNA_HEROSMS_API_KEY / LUNA_5SIM_API_KEY / LUNA_SMSNITRO_API_KEY (only when phone is on)
 #   PROXY_LIST            (only when proxies_enabled is true)
 #
 # Tokens are uploaded as an artifact and also printed to the job log.
@@ -32,6 +34,38 @@ on:
         required: true
         default: "1"
         type: string
+      email_provider:
+        description: "Email source"
+        required: true
+        default: "Use Built-In LUNA API"
+        type: choice
+        options:
+          - "Use Built-In LUNA API"
+          - CyberTemp
+      phone_enabled:
+        description: "Enable phone verification"
+        required: true
+        default: false
+        type: boolean
+      phone_provider:
+        description: "SMS provider (only if phone verification is on)"
+        required: true
+        default: HeroSMS
+        type: choice
+        options:
+          - HeroSMS
+          - 5sim
+          - SMSNitro
+      phone_country:
+        description: "2-letter country code for the number (US, GB, DE, …)"
+        required: true
+        default: "US"
+        type: string
+      phone_verify_use_proxy:
+        description: "Use the task proxy for phone verification"
+        required: true
+        default: true
+        type: boolean
       captcha_provider:
         description: "Captcha solver"
         required: true
@@ -46,7 +80,7 @@ on:
         default: false
         type: boolean
       verify_email:
-        description: "Verify the email via LUNA Mail (currently unreliable; token is captured anyway)"
+        description: "Verify the email via the selected provider (currently unreliable; token is captured anyway)"
         required: true
         default: false
         type: boolean
@@ -65,13 +99,26 @@ jobs:
       LUNA_MAIL_API_KEY: ${{ secrets.LUNA_MAIL_API_KEY || '3WBX6ydajk' }}
       LUNA_NONECAP_API_KEY: ${{ secrets.LUNA_NONECAP_API_KEY }}
       LUNA_NOPECHA_API_KEY: ${{ secrets.LUNA_NOPECHA_API_KEY }}
+      LUNA_CYBERTEMP_API_KEY: ${{ secrets.LUNA_CYBERTEMP_API_KEY }}
+      LUNA_HEROSMS_API_KEY: ${{ secrets.LUNA_HEROSMS_API_KEY }}
+      LUNA_5SIM_API_KEY: ${{ secrets.LUNA_5SIM_API_KEY }}
+      LUNA_SMSNITRO_API_KEY: ${{ secrets.LUNA_SMSNITRO_API_KEY }}
       # Runner has no GPU; keep WebGL consistent with the spoofed renderer.
       LUNA_CHROME_SOFTWARE_GL: "1"
+      # API mode phone verify defaults to Chrome; keep it explicit.
+      LUNA_API_PHONE_MODE: browser
+      # sms_provider reads this; without it every provider falls back to HeroSMS.
+      LUNA_PHONE_PROVIDER: ${{ inputs.phone_provider }}
       TOKEN_OUTPUT: ${{ github.workspace }}\tokens.txt
       PROXY_LIST: ${{ secrets.PROXY_LIST }}
       INPUT_TOKEN_COUNT: ${{ inputs.token_count }}
       INPUT_THREAD_COUNT: ${{ inputs.thread_count }}
       INPUT_REGISTRATION_METHOD: ${{ inputs.registration_method }}
+      INPUT_EMAIL_PROVIDER: ${{ inputs.email_provider }}
+      INPUT_PHONE_ENABLED: ${{ inputs.phone_enabled }}
+      INPUT_PHONE_PROVIDER: ${{ inputs.phone_provider }}
+      INPUT_PHONE_COUNTRY: ${{ inputs.phone_country }}
+      INPUT_PHONE_VERIFY_USE_PROXY: ${{ inputs.phone_verify_use_proxy }}
       INPUT_CAPTCHA_PROVIDER: ${{ inputs.captcha_provider }}
       INPUT_PROXIES_ENABLED: ${{ inputs.proxies_enabled }}
       INPUT_VERIFY_EMAIL: ${{ inputs.verify_email }}

@@ -5,6 +5,7 @@ Secrets stay in the runner temp dir (LUNA_CONFIG_FILE), never in the workspace.
 
 import json
 import os
+import re
 import sys
 
 
@@ -35,6 +36,28 @@ def main():
     if not (os.environ.get(key_name) or "").strip():
         fail(f"{provider} is selected but the {key_name} secret is empty.")
 
+    email_provider = (os.environ.get("INPUT_EMAIL_PROVIDER") or "Use Built-In LUNA API").strip()
+    if email_provider not in ("Use Built-In LUNA API", "CyberTemp"):
+        fail(f"Unknown email provider: {email_provider}")
+    if email_provider == "CyberTemp" and not (os.environ.get("LUNA_CYBERTEMP_API_KEY") or "").strip():
+        fail("CyberTemp is selected but the LUNA_CYBERTEMP_API_KEY secret is empty.")
+
+    phone_enabled = env_bool("INPUT_PHONE_ENABLED")
+    phone_provider = (os.environ.get("INPUT_PHONE_PROVIDER") or "HeroSMS").strip()
+    phone_key_name = {
+        "HeroSMS": "LUNA_HEROSMS_API_KEY",
+        "5sim": "LUNA_5SIM_API_KEY",
+        "SMSNitro": "LUNA_SMSNITRO_API_KEY",
+    }.get(phone_provider)
+    phone_country = (os.environ.get("INPUT_PHONE_COUNTRY") or "US").strip().upper()
+    if phone_enabled:
+        if not phone_key_name:
+            fail(f"Unknown phone provider: {phone_provider}")
+        if not (os.environ.get(phone_key_name) or "").strip():
+            fail(f"Phone verification is on but the {phone_key_name} secret is empty.")
+        if not re.fullmatch(r"[A-Z]{2}", phone_country):
+            fail(f"phone_country must be a 2-letter code like US or GB (got {phone_country!r}).")
+
     try:
         token_count = int(os.environ.get("INPUT_TOKEN_COUNT") or "1")
     except ValueError:
@@ -62,10 +85,15 @@ def main():
         "threadCount": thread_count,
         "waitEnabled": False,
         "waitTime": 5,
-        "emailProvider": "Use Built-In LUNA API",
+        "emailProvider": email_provider,
+        "cybertempApiKey": "",
         "verifyToken": env_bool("INPUT_VERIFY_EMAIL", True),
         "emailVerifyMethod": "browser",
-        "phoneVerificationEnabled": False,
+        "phoneVerificationEnabled": phone_enabled,
+        "phoneProvider": phone_provider,
+        "phoneCountry": phone_country,
+        "phoneApiKey": "",
+        "phoneVerificationUseProxy": env_bool("INPUT_PHONE_VERIFY_USE_PROXY", True),
         "captchaEnabled": True,
         "captchaProvider": "NoneCap" if provider.lower() == "nonecap" else "NopeCHA",
         "captchaApiKey": "",
@@ -88,6 +116,7 @@ def main():
 
     print(f"Wrote config to {path}")
     print(f"  tokens={token_count} threads={thread_count} method={method} "
+          f"email={email_provider} phone={phone_enabled} "
           f"provider={config['captchaProvider']} proxies={proxies_enabled} "
           f"verify_email={config['verifyToken']}")
 
