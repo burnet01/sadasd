@@ -146,6 +146,10 @@ jobs:
       - name: Install automation dependencies
         run: python -m pip install --disable-pip-version-check -r automation/requirements.txt
 
+      - name: Check NoneCap balance
+        if: inputs.captcha_provider == 'NoneCap'
+        run: python scripts/ci-nonecap-check.py
+
       - name: Check CyberTemp
         if: inputs.email_provider == 'CyberTemp'
         run: python scripts/ci-cybertemp-check.py

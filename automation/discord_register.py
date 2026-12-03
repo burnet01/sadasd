@@ -570,7 +570,17 @@ async def wait_for_captcha_cleared(page, *, context='registration', timeout=420)
     Detects solve loops (captcha returns right after clearing) — common when Discord flags automation.
     '''
 
-    if not await captcha_challenge_visible(page):
+    # The challenge can render a few seconds after submit; give it a grace
+    # window before deciding there is no captcha (otherwise the run proceeds
+    # unsolved and produces no token).
+    appeared = False
+    grace_deadline = time.monotonic() + 6
+    while time.monotonic() < grace_deadline:
+        if await captcha_challenge_visible(page):
+            appeared = True
+            break
+        await _sleep(0.5)
+    if not appeared:
         return
     max_loops, clear_hold = _captcha_loop_limits()
     emit('info', 'CAPTCHA', f'hCaptcha shown during {context} — waiting for solver (up to {int(timeout // 60)} min)')
